@@ -2505,6 +2505,8 @@ app.get("/api/new-leads", async (req, res) => {
     });
   }
 });
+
+
 /* =========================================
    EXPORT LEADS
    STREAMING EXCEL EXPORT
@@ -2933,6 +2935,11 @@ app.post("/api/export-leads", async (req, res) => {
       },
 
       {
+      header: "Source",
+      key: "source",
+      width: 25
+      },
+      {
         header: "Status",
         key: "status",
         width: 20
@@ -2999,8 +3006,8 @@ app.post("/api/export-leads", async (req, res) => {
           createdAt: -1
         })
         .select(
-          "name phone status project description meta_page_name meta_campaign_name createdAt assigned_to assigned_manager next_call_date"
-        )
+  "name phone source status project description meta_page_name meta_campaign_name createdAt assigned_to assigned_manager next_call_date"
+)
         .lean()
         .cursor();
 
@@ -3028,6 +3035,9 @@ app.post("/api/export-leads", async (req, res) => {
 
         status:
           lead.status || "",
+
+        source:
+          lead.source || "",
 
         project:
           lead.project || "",
