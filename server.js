@@ -470,6 +470,15 @@ ad_name: {
   type: String,
   default: ""
 },
+adset_id: {
+  type: String,
+  default: ""
+},
+
+adset_name: {
+  type: String,
+  default: ""
+},
 
 meta_campaign_id: {
   type: String,
@@ -4824,12 +4833,7 @@ io.to(`executive_${executiveEmail}`).emit(
     executiveEmail
   );
 }
-
-
         updated++;
-
-
-        
             }
 
             if (fs.existsSync(req.file.path)) {
@@ -5204,6 +5208,7 @@ app.get("/api/my-leads", async (req, res) => {
   }
 
 });
+
 /* =========================================
    GET ALL USERS
 ========================================= */
@@ -12252,15 +12257,16 @@ console.log(
     // RETURN SUCCESS
     // ==========================================
 
-    return {
-      success: true,
-      ad_id: cleanAdId,
-      ad_name: adName,
-      campaign_id: campaignId,
-      campaign_name: campaignName,
-      lookup_status: "success"
-    };
-
+   return {
+  success: true,
+  ad_id: cleanAdId,
+  ad_name: adName,
+  adset_id: adsetId,
+  adset_name: adsetName,
+  campaign_id: campaignId,
+  campaign_name: campaignName,
+  lookup_status: "success"
+};
   } catch (error) {
 
     console.error(
@@ -12442,6 +12448,8 @@ const metaResponse = await axios.get(graphUrl, {
 });
 
 const metaLead = metaResponse.data || {};
+
+
 // ======================================
 // FETCH FACEBOOK PAGE & CAMPAIGN DETAILS
 // ======================================
@@ -12531,32 +12539,113 @@ console.log(
 // PAGE-WISE LEAD ASSIGNMENT
 // ======================================
 
+// ======================================
+// CAMPAIGN-WISE + PAGE-WISE ASSIGNMENT
+// ======================================
+
 const affordablePageId = "1344614122070935";
 const shailaPageId = "104674325032897";
 
 let assignment;
 
-if (String(pageId || "").trim() === affordablePageId) {
+// ==========================================
+// PEN CAMPAIGN - FIXED ASSIGNMENT
+// HIGHEST PRIORITY
+// ==========================================
 
-  // Affordable Life Page: Fixed Assignment
+// ==========================================
+// CHECK PEN IN CAMPAIGN / AD / ADSET NAME
+// ==========================================
+
+const campaignNameForAssignment = String(
+  campaignDetails?.campaign_name || ""
+).trim();
+
+const adNameForAssignment = String(
+  campaignDetails?.ad_name || ""
+).trim();
+
+const adsetNameForAssignment = String(
+  campaignDetails?.adset_name || ""
+).trim();
+
+const isPenCampaign = [
+  campaignNameForAssignment,
+  adNameForAssignment,
+  adsetNameForAssignment
+].some(name => /\bpen\b/i.test(name));
+
+console.log("PEN CAMPAIGN CHECK:", {
+  campaign: campaignNameForAssignment,
+  ad: adNameForAssignment,
+  adset: adsetNameForAssignment,
+  isPenCampaign
+});
+if (isPenCampaign) {
+
+  const chaitanya = await User.findOne({
+    email: "chaitanya@zaminwale.com"
+  });
+
+  if (!chaitanya) {
+
+    console.error(
+      "PEN CAMPAIGN USER NOT FOUND ❌"
+    );
+
+    continue;
+  }
+
+  assignment = {
+
+    assigned_to_email: chaitanya.email,
+
+    assigned_to:
+      chaitanya.name ||
+      chaitanya.userName ||
+      chaitanya.username ||
+      chaitanya.email
+
+  };
+
+  console.log(
+    "PEN CAMPAIGN FIXED ASSIGNED ✅:",
+    assignment.assigned_to_email
+  );
+
+}
+
+// ==========================================
+// AFFORDABLE LIFE PAGE
+// ==========================================
+
+else if (
+  String(pageId || "").trim() === affordablePageId
+) {
+
   const affordableExecutive = await User.findOne({
     email: "affordable@zaminwale.in"
   });
 
   if (!affordableExecutive) {
+
     console.error(
       "CRM USER NOT FOUND: affordable@zaminwale.in"
     );
+
     continue;
   }
 
   assignment = {
+
     assigned_to_email: affordableExecutive.email,
+
     assigned_to:
       affordableExecutive.name ||
       affordableExecutive.userName ||
       affordableExecutive.username ||
       affordableExecutive.email
+
   };
 
   console.log(
@@ -12564,38 +12653,54 @@ if (String(pageId || "").trim() === affordablePageId) {
     assignment.assigned_to_email
   );
 
-} else if (String(pageId || "").trim() === shailaPageId) {
+}
 
-  // Zaminwale.com Page: Fixed Assignment to Shaila
+// ==========================================
+// ZAMINWALE.COM PAGE
+// ==========================================
+
+else if (
+  String(pageId || "").trim() === shailaPageId
+) {
+
   const shaila = await User.findOne({
     email: "shaila@zaminwale.com"
   });
 
   if (!shaila) {
+
     console.error(
       "CRM USER NOT FOUND: shaila@zaminwale.com"
     );
+
     continue;
   }
 
   assignment = {
+
     assigned_to_email: shaila.email,
+
     assigned_to:
       shaila.name ||
       shaila.userName ||
       shaila.username ||
       shaila.email
+
   };
 
   console.log(
     "ZAMINWALE.COM FIXED ASSIGNED:",
     assignment.assigned_to_email
   );
-} else {
-  // ==========================================
-  // ALL OTHER FACEBOOK PAGES
-  // ROUND ROBIN - ONLY 4 EXECUTIVES
-  // ==========================================
+
+}
+
+// ==========================================
+// ALL OTHER FACEBOOK PAGES
+// ROUND ROBIN - ONLY 4 EXECUTIVES
+// ==========================================
+
+else {
 
   const executiveEmails = [
     "jyoti@zaminwale.com",
@@ -12604,24 +12709,25 @@ if (String(pageId || "").trim() === affordablePageId) {
     "vrushali@zaminwale.com"
   ];
 
-  // Find only the 4 allowed executives
   const executives = await User.find({
+
     email: {
       $in: executiveEmails
     }
+
   }).select("name userName username email");
 
   if (!executives.length) {
+
     console.error(
       "META ROUND ROBIN: NO EXECUTIVES FOUND ❌"
     );
+
     continue;
   }
 
-  // ==========================================
-  // KEEP FIXED ORDER
+  // FIXED ORDER
   // Jyoti → Rakhi → Manisha → Vrushali
-  // ==========================================
 
   const orderedExecutives = executiveEmails
     .map((email) =>
@@ -12634,18 +12740,18 @@ if (String(pageId || "").trim() === affordablePageId) {
     .filter(Boolean);
 
   if (!orderedExecutives.length) {
+
     console.error(
       "META ROUND ROBIN: NO VALID EXECUTIVES FOUND ❌"
     );
+
     continue;
   }
 
-  // ==========================================
   // FIND LAST ASSIGNED LEAD
-  // ONLY AMONG THESE 4 EXECUTIVES
-  // ==========================================
 
   const lastLead = await Lead.findOne({
+
     source: "Facebook",
 
     assigned_to_email: {
@@ -12660,34 +12766,30 @@ if (String(pageId || "").trim() === affordablePageId) {
     }
 
   }).sort({
+
     assignedDate: -1,
     created_date: -1
+
   });
 
   let nextIndex = 0;
 
-  // ==========================================
-  // CALCULATE NEXT EXECUTIVE
-  // ==========================================
-
   if (lastLead?.assigned_to_email) {
 
-    const lastEmail =
-      String(
-        lastLead.assigned_to_email
-      ).toLowerCase();
+    const lastEmail = String(
+      lastLead.assigned_to_email
+    ).toLowerCase();
 
-    const lastIndex =
-      executiveEmails.findIndex(
-        (email) =>
-          email.toLowerCase() === lastEmail
-      );
+    const lastIndex = executiveEmails.findIndex(
+      (email) =>
+        email.toLowerCase() === lastEmail
+    );
 
     if (lastIndex !== -1) {
 
       nextIndex =
-        (lastIndex + 1) %
-        executiveEmails.length;
+        (lastIndex + 1) % executiveEmails.length;
+
     }
   }
 
@@ -12695,14 +12797,15 @@ if (String(pageId || "").trim() === affordablePageId) {
     orderedExecutives[nextIndex];
 
   assignment = {
-    assigned_to_email:
-      nextExecutive.email,
+
+    assigned_to_email: nextExecutive.email,
 
     assigned_to:
       nextExecutive.name ||
       nextExecutive.userName ||
       nextExecutive.username ||
       nextExecutive.email
+
   };
 
   console.log(
@@ -12727,6 +12830,7 @@ if (String(pageId || "").trim() === affordablePageId) {
   console.log(
     "=========================================="
   );
+
 }
 
 // ======================================
@@ -12788,6 +12892,13 @@ ad_id:
 
 ad_name:
   campaignDetails.ad_name,
+
+meta_adset_id:
+  campaignDetails.adset_id,
+
+meta_adset_name:
+  campaignDetails.adset_name,
+
 
 meta_campaign_id:
   campaignDetails.campaign_id,
