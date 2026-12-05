@@ -12463,6 +12463,15 @@ const campaignDetails = await getMetaCampaignDetails(
   adId,
   pageId
 );
+console.log("META CAMPAIGN LOOKUP DEBUG:", {
+  leadgenId,
+  pageId,
+  adId,
+  campaign_name: campaignDetails?.campaign_name,
+  ad_name: campaignDetails?.ad_name,
+  adset_name: campaignDetails?.adset_name,
+  lookup_status: campaignDetails?.lookup_status
+});
 console.log("META PAGE NAME:", metaPageName);
 console.log("META CAMPAIGN:", campaignDetails);
 console.log(
