@@ -12449,7 +12449,6 @@ const metaResponse = await axios.get(graphUrl, {
 
 const metaLead = metaResponse.data || {};
 
-
 // ======================================
 // FETCH FACEBOOK PAGE & CAMPAIGN DETAILS
 // ======================================
@@ -12463,6 +12462,7 @@ const campaignDetails = await getMetaCampaignDetails(
   adId,
   pageId
 );
+
 console.log("META CAMPAIGN LOOKUP DEBUG:", {
   leadgenId,
   pageId,
