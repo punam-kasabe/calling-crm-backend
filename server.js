@@ -4508,120 +4508,212 @@ app.get(
 
 );
 
+
 /* =========================================
    UPDATE VISIT
 ========================================= */
 
-app.put(
-  "/api/update-visit/:id",
+app.put("/api/update-visit/:id", async (req, res) => {
 
-  async (req, res) => {
+  try {
 
-    try {
+    const {
+      clientName,
+      mobile,
+      project,
+      visitDate,
+      clientType,
+      department,
+      source,
+      assigned_to,
+      status,
+      visitStatus,
+      bookingStatus,
+      remark,
+      attendedManager
+    } = req.body;
 
-      const {
-  clientName,
-  mobile,
-  project,
-  visitDate,          // <-- Add this
-  clientType,
-  department,
-  source,
-  assigned_to,
-  status,
-  visitStatus,
-  bookingStatus,
-  remark,
-  attendedManager
-} = req.body;
+    /* =====================================
+       VALIDATE VISIT ID
+    ===================================== */
 
-// Normalize status value
-const finalStatus = Array.isArray(status)
-  ? status[0]
-  : status;
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Visit ID"
+      });
+    }
 
-      /* =========================
-         UPDATE VISIT
-      ========================= */
+    /* =====================================
+       FIND EXISTING VISIT
+    ===================================== */
 
-      const updated = await Visit.findByIdAndUpdate(
+    const existingVisit = await Visit.findById(req.params.id);
 
-        req.params.id,
+    if (!existingVisit) {
+      return res.status(404).json({
+        success: false,
+        message: "Visit not found"
+      });
+    }
 
-       {
-  clientName,
-  mobile,
-  project,
-  visitDate,          // <-- Add this
-  clientType,
-  department,
-  source,
-  assigned_to,
-  status: finalStatus,
-  visitStatus,
-  bookingStatus,
-  remark,
-  attendedManager
-},
+    /* =====================================
+       NORMALIZE STATUS
+    ===================================== */
 
-        {
-          new: true
-        }
+    const finalStatus = Array.isArray(status)
+      ? status[0]
+      : status;
 
-      );
+    /* =====================================
+       PREPARE VISIT UPDATE
+    ===================================== */
 
-      /* =========================
-         UPDATE LEAD ALSO
-      ========================= */
+    const updateData = {};
+
+    if (clientName !== undefined)
+      updateData.clientName = clientName;
+
+    if (mobile !== undefined)
+      updateData.mobile = mobile;
+
+    if (project !== undefined)
+      updateData.project = project;
+
+    if (visitDate !== undefined) {
+      updateData.visitDate =
+        visitDate === "" ? null : visitDate;
+    }
+
+    if (clientType !== undefined)
+      updateData.clientType = clientType;
+
+    if (department !== undefined)
+      updateData.department = department;
+
+    if (source !== undefined)
+      updateData.source = source;
+
+    if (assigned_to !== undefined)
+      updateData.assigned_to = assigned_to;
+
+    if (finalStatus !== undefined)
+      updateData.status = finalStatus;
+
+    if (visitStatus !== undefined)
+      updateData.visitStatus = visitStatus;
+
+    if (bookingStatus !== undefined)
+      updateData.bookingStatus = bookingStatus;
+
+    if (remark !== undefined)
+      updateData.remark = remark;
+
+    if (attendedManager !== undefined) {
+      updateData.attendedManager =
+        attendedManager === "" ? null : attendedManager;
+    }
+
+    /* =====================================
+       UPDATE VISIT
+    ===================================== */
+
+    const updated = await Visit.findByIdAndUpdate(
+      req.params.id,
+      { $set: updateData },
+      {
+        new: true,
+        runValidators: true
+      }
+    );
+
+    /* =====================================
+       UPDATE RELATED LEAD
+    ===================================== */
+
+    const finalMobile =
+      mobile !== undefined
+        ? normalizePhone(mobile)
+        : normalizePhone(existingVisit.mobile);
+
+    if (finalMobile) {
+
+      const leadUpdate = {};
+
+      if (clientName !== undefined)
+        leadUpdate.name = clientName;
+
+      if (project !== undefined)
+        leadUpdate.project = project;
+
+      if (department !== undefined)
+        leadUpdate.department = department;
+
+      if (source !== undefined)
+        leadUpdate.source = source;
+
+      if (assigned_to !== undefined) {
+        leadUpdate.assigned_to = assigned_to;
+        leadUpdate.assigned_to_email = assigned_to;
+      }
+
+      if (finalStatus !== undefined)
+        leadUpdate.status = finalStatus;
+
+      if (visitStatus !== undefined)
+        leadUpdate.visit_status = visitStatus;
+
+      if (visitDate !== undefined)
+        leadUpdate.visitDate = visitDate === "" ? null : visitDate;
+
+      if (remark !== undefined)
+        leadUpdate.remark = remark;
+
+      leadUpdate.visit_created = true;
 
       await Lead.findOneAndUpdate(
         {
-          phone: normalizePhone(mobile)
+          phone: finalMobile
         },
-
         {
-
-          name: clientName,
-          project,
-          department,
-          source,
-          assigned_to,
-          assigned_to_email: assigned_to,
-          status: finalStatus,
-          visit_status: visitStatus,
-          visitDate, 
-          remark,
-          visit_created: true
-
+          $set: leadUpdate
+        },
+        {
+          new: true,
+          runValidators: true
         }
-
       );
 
-      res.json({
-
-        message: "Visit updated ✅",
-
-        visit: updated
-
-      });
-
     }
 
-    catch (err) {
+    /* =====================================
+       SUCCESS RESPONSE
+    ===================================== */
 
-      console.log(err);
-
-      res.status(500).json({
-
-        message: "Visit update failed ❌"
-
-      });
-
-    }
+    return res.json({
+      success: true,
+      message: "Visit updated successfully",
+      visit: updated
+    });
 
   }
 
-);
+  catch (err) {
+
+    console.error(
+      "UPDATE VISIT ERROR ❌",
+      err
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Visit update failed",
+      error: err.message
+    });
+
+  }
+
+});
 
 /* =========================================
    GET VISIT ENTRIES
