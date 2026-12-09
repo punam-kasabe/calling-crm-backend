@@ -98,7 +98,11 @@ const allowedOrigins = [
   "https://calling-crmfrontend-95in.vercel.app",
   "https://calling-crmfrontend-kv6d.vercel.app",
   "https://crm-frontend-4191q4glk-punam-kasabes-projects.vercel.app",
-  "http://localhost:3000"
+  "http://localhost:3000",
+
+  // AFFORDABLE LIFE WEBSITE
+  "https://affordablelife.in",
+  "https://www.affordablelife.in"
 ];
 
 app.use(
@@ -4935,6 +4939,137 @@ app.put(
   }
 
 );
+
+
+
+/* =========================================
+   AFFORDABLE LIFE WEBSITE ENQUIRY
+   AUTO ASSIGNMENT
+========================================= */
+
+app.post("/api/affordable-website-enquiry", async (req, res) => {
+
+  try {
+
+    const {
+      name,
+      phone,
+      email,
+      interest,
+      project,
+      message
+    } = req.body;
+
+    // REQUIRED VALIDATION
+    if (!name || !phone || !project) {
+      return res.status(400).json({
+        success: false,
+        message: "Name, Phone and Project are required"
+      });
+    }
+
+    const cleanPhone = normalizePhone(phone);
+
+    if (!cleanPhone || cleanPhone.length !== 10) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid 10 digit mobile number required"
+      });
+    }
+
+    // DUPLICATE CHECK
+    const existingLead = await Lead.findOne({
+      phone: cleanPhone
+    });
+
+    if (existingLead) {
+      return res.status(200).json({
+        success: true,
+        duplicate: true,
+        message: "This mobile number already exists",
+        leadId: existingLead._id
+      });
+    }
+
+    // AFFORDABLE LIFE EXECUTIVE
+    const assignedEmail = "affordable@zaminwale.in";
+
+    const assignedUser = await User.findOne({
+      email: assignedEmail,
+      status: "active"
+    });
+
+    if (!assignedUser) {
+      return res.status(500).json({
+        success: false,
+        message: "Affordable Life assigned user not found or inactive"
+      });
+    }
+
+    // CREATE LEAD
+    const lead = await Lead.create({
+
+      name: String(name).trim(),
+
+      phone: cleanPhone,
+
+      email: email || "",
+
+      project: String(project).trim(),
+
+      source: "Website",
+
+      subSource: "Affordable Life Website",
+
+      status: "New",
+
+      description:
+        `Interested In: ${interest || ""}\nMessage: ${message || ""}`,
+
+      assignedTo: assignedEmail,
+
+      assigned_to: assignedEmail,
+
+      assigned_to_email: assignedEmail,
+
+      assignedDate: new Date(),
+
+      created_by: "Website",
+
+      created_date: new Date()
+
+    });
+
+    // REALTIME NOTIFICATION
+    io.to(`executive_${assignedEmail}`).emit("new-lead", {
+      leadId: lead._id,
+      name: lead.name,
+      phone: lead.phone,
+      project: lead.project,
+      source: "Website",
+      assigned_to: assignedEmail
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Website enquiry created successfully",
+      leadId: lead._id,
+      project: lead.project,
+      assigned_to: assignedEmail
+    });
+
+  } catch (error) {
+
+    console.error("AFFORDABLE WEBSITE ENQUIRY ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Website enquiry failed"
+    });
+
+  }
+
+});
 
 
 /* =========================================
