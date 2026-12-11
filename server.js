@@ -3976,492 +3976,322 @@ app.get("/api/search-client-details/:search", async (req, res) => {
    CREATE VISIT
 ========================================= */
 
-app.post(
-  "/api/create-visit",
-
-  async (req, res) => {
-
-    try {
-
-      const {
-        leadId,
-        clientName,
-        mobile,
-        project,
-        visitDate,
-        clientType,
-        attendedManager,
-        receptionUser,
-        visitStatus,
-        bookingStatus,
-        calling_by,
-        attended_by,
-        remark,
-        assigned_manager,
-        department,
-        source,
-        assigned_to,
-        status
-      } = req.body;
-
-
-      /* =====================================
-         VALIDATION
-      ===================================== */
-
-      if (!clientName || !mobile) {
-
-        return res.status(400).json({
-          message: "Client Name and Mobile are required ❌"
-        });
-
-      }
-
-
-      /* =====================================
-         FIND MANAGER
-      ===================================== */
-
-      let manager = null;
-
-      if (attendedManager) {
-
-        manager =
-          await User.findById(attendedManager);
-
-      }
-
-
-      /* =====================================
-         NORMALIZE MOBILE
-      ===================================== */
-
-      const normalizedMobile =
-        normalizePhone(mobile);
-
-
-      /* =====================================
-         FIND EXISTING CALLING LEAD
-      ===================================== */
-
-      const existingLead =
-        await Lead.findOne({
-          phone: normalizedMobile
-        });
-
-
-      /* =====================================
-         PREPARE VISIT DATA
-      ===================================== */
-
-      let finalCallingBy =
-        calling_by || [];
-
-      let finalAttendedBy =
-        attended_by || [];
-
-      let finalAssignedTo =
-        assigned_to || "";
-
-      let finalManager =
-        manager?.email ||
-        assigned_manager ||
-        "";
-
-      let finalDepartment =
-        department || "";
-
-      let finalSource =
-        source || "";
-
-
-      /* =====================================
-         EXISTING CALLING LEAD FOUND
-      ===================================== */
-
-      if (existingLead) {
-
-        console.log(
-          "================================="
-        );
-
-        console.log(
-          "EXISTING CALLING LEAD FOUND"
-        );
-
-        console.log(
-          "Lead ID:",
-          existingLead._id
-        );
-
-        console.log(
-          "Lead Assigned To:",
-          existingLead.assigned_to
-        );
-
-        console.log(
-          "Lead Assigned Name:",
-          existingLead.assignedTo
-        );
-
-        console.log(
-          "================================="
-        );
-
-
-        /*
-         * IMPORTANT
-         *
-         * EXISTING LEAD ला UPDATE करायचे नाही.
-         *
-         * Admin/Executive ची original Lead
-         * जसंच्या तशी राहील.
-         */
-
-
-        /* ================================
-           LINK VISIT TO ORIGINAL LEAD
-        ================================= */
-
-        finalAssignedTo =
-          existingLead.assigned_to ||
-          existingLead.assigned_to_email ||
-          assigned_to ||
-          "";
-
-
-        /* =================================
-           CALLING EXECUTIVE
-        ================================= */
-
-        if (existingLead.assigned_to) {
-
-          finalCallingBy = [
-            existingLead.assigned_to
-          ];
-
-        }
-        else if (existingLead.assigned_to_email) {
-
-          finalCallingBy = [
-            existingLead.assigned_to_email
-          ];
-
-        }
-        else if (existingLead.assignedTo) {
-
-          finalCallingBy = [
-            existingLead.assignedTo
-          ];
-
-        }
-
-
-        /* =================================
-           ATTENDED BY
-        ================================= */
-
-        finalAttendedBy =
-          attended_by &&
-          attended_by.length > 0
-
-            ? attended_by
-
-            : existingLead.attended_by || [];
-
-
-        /* =================================
-           MANAGER
-        ================================= */
-
-        if (existingLead.assigned_manager) {
-
-          finalManager =
-            existingLead.assigned_manager;
-
-        }
-
-
-        /* =================================
-           DEPARTMENT
-        ================================= */
-
-        if (existingLead.department) {
-
-          finalDepartment =
-            existingLead.department;
-
-        }
-
-
-        /* =================================
-           SOURCE
-        ================================= */
-
-        if (existingLead.source) {
-
-          finalSource =
-            existingLead.source;
-
-        }
-
-      }
-
-
-      /* =====================================
-         CREATE SEPARATE VISIT
-      ===================================== */
-
-      const visit =
-        await Visit.create({
-
-          /*
-           * Existing Lead असेल तर
-           * त्या Lead चा ID save होईल.
-           *
-           * New walk-in असेल तर null.
-           */
-
-          leadId:
-            existingLead
-              ? existingLead._id
-              : leadId || null,
-
-
-          clientName:
-            clientName,
-
-
-          mobile:
-            normalizedMobile,
-
-
-          project:
-            project,
-
-
-          visitDate:
-            visitDate || new Date(),
-
-
-          /*
-           * Existing Lead = Old
-           * New Reception Lead = New
-           */
-
-          clientType:
-            existingLead
-              ? "Old"
-              : (clientType || "New"),
-
-
-          attendedManager:
-            attendedManager || null,
-
-
-          receptionUser:
-            receptionUser || null,
-
-
-          visitStatus:
-            visitStatus || "IN_OFFICE",
-
-
-          bookingStatus:
-            bookingStatus || "PENDING",
-
-
-          /*
-           * Calling Executive
-           */
-
-          calling_by:
-            finalCallingBy,
-
-
-          /*
-           * Attending Officer / Executive
-           */
-
-          attended_by:
-            finalAttendedBy,
-
-
-          remark:
-            remark || "",
-
-
-          assigned_manager:
-            finalManager,
-
-
-          department:
-            finalDepartment,
-
-
-          source:
-            finalSource,
-
-
-          assigned_to:
-            finalAssignedTo,
-
-
-          status:
-            status || "New"
-
-        });
-
-
-      /* =====================================
-         NEW WALK-IN ONLY
-      ===================================== */
+/* =========================================
+   CREATE VISIT
+========================================= */
+
+app.post("/api/create-visit", async (req, res) => {
+  try {
+    const {
+      leadId,
+      clientName,
+      mobile,
+      project,
+      visitDate,
+      clientType,
+      attendedManager,
+      receptionUser,
+      visitStatus,
+      bookingStatus,
+      calling_by,
+      attended_by,
+      site_visit_by,
+      closing_by,
+      remark,
+      regarding,
+      assigned_manager,
+      department,
+      source,
+      assigned_to,
+      status
+    } = req.body;
+
+    /* =====================================
+       VALIDATION
+    ===================================== */
+
+    if (!clientName || !mobile) {
+      return res.status(400).json({
+        success: false,
+        message: "Client Name and Mobile are required"
+      });
+    }
+
+    const allowedClientTypes = ["New", "Old", "Other"];
+
+    // Frontend मधून आलेली exact value ठेवायची
+    const finalClientType = String(clientType || "New").trim();
+
+    if (!allowedClientTypes.includes(finalClientType)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Client Type. Select New, Old or Other."
+      });
+    }
+
+    /* =====================================
+       FIND MANAGER
+    ===================================== */
+
+    let manager = null;
+
+    if (attendedManager) {
+      manager = await User.findById(attendedManager);
+    }
+
+    /* =====================================
+       NORMALIZE MOBILE
+    ===================================== */
+
+    const normalizedMobile = normalizePhone(mobile);
+
+    if (!normalizedMobile) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Mobile Number"
+      });
+    }
+
+    /* =====================================
+       FIND EXISTING CALLING LEAD
+    ===================================== */
+
+    const existingLead = await Lead.findOne({
+      phone: normalizedMobile
+    });
+
+    /* =====================================
+       PREPARE VISIT DATA
+    ===================================== */
+
+    let finalCallingBy = Array.isArray(calling_by)
+      ? calling_by
+      : calling_by
+        ? [calling_by]
+        : [];
+
+    let finalAttendedBy = Array.isArray(attended_by)
+      ? attended_by
+      : attended_by
+        ? [attended_by]
+        : [];
+
+    let finalSiteVisitBy = Array.isArray(site_visit_by)
+      ? site_visit_by
+      : site_visit_by
+        ? [site_visit_by]
+        : [];
+
+    let finalClosingBy = Array.isArray(closing_by)
+      ? closing_by
+      : closing_by
+        ? [closing_by]
+        : [];
+
+    let finalAssignedTo = assigned_to || "";
+
+    let finalManager =
+      manager?.email ||
+      assigned_manager ||
+      "";
+
+    let finalDepartment = department || "";
+    let finalSource = source || "";
+
+    /* =====================================
+       EXISTING CALLING LEAD FOUND
+    ===================================== */
+
+    if (existingLead) {
+      console.log("=================================");
+      console.log("EXISTING CALLING LEAD FOUND");
+      console.log("Lead ID:", existingLead._id);
+      console.log("Lead Assigned To:", existingLead.assigned_to);
+      console.log("=================================");
 
       /*
-       * जर Lead database मध्ये आधीपासून नाही,
-       * तर Reception entry साठी नवीन Lead तयार कर.
-       *
-       * Existing Lead असल्यास NEW Lead तयार
-       * करायची नाही.
+       * Original Lead update करायची नाही.
+       * फक्त Visit record तयार करायचा.
        */
 
-      if (!existingLead) {
+      finalAssignedTo =
+        existingLead.assigned_to ||
+        existingLead.assigned_to_email ||
+        assigned_to ||
+        "";
 
-        const newReceptionLead =
-          await Lead.create({
+      /* CALLING BY */
 
-            name:
-              clientName,
-
-
-            phone:
-              normalizedMobile,
-
-
-            project:
-              project,
-
-
-            visitDate:
-              visitDate || new Date(),
-
-
-            source:
-              source || "Visit",
-
-
-            status:
-              status || "New",
-
-
-            assigned_manager:
-              manager?.email ||
-              assigned_manager ||
-              "",
-
-
-            visit_created:
-              true,
-
-
-            visit_status:
-              visitStatus || "IN_OFFICE",
-
-
-            created_by:
-              "Reception",
-
-
-            department:
-              department || "",
-
-
-            assigned_to:
-              assigned_to || "",
-
-
-            assigned_to_email:
-              assigned_to || "",
-
-
-            attended_by:
-              attended_by || []
-
-          });
-
-
-        /*
-         * Newly created Lead ला
-         * Visit शी link कर.
-         */
-
-        visit.leadId =
-          newReceptionLead._id;
-
-        visit.clientType =
-          "New";
-
-        await visit.save();
-
+      if (existingLead.assigned_to) {
+        finalCallingBy = [existingLead.assigned_to];
+      } else if (existingLead.assigned_to_email) {
+        finalCallingBy = [existingLead.assigned_to_email];
+      } else if (existingLead.assignedTo) {
+        finalCallingBy = [existingLead.assignedTo];
       }
 
+      /* ATTENDED BY */
 
-      /* =====================================
-         SUCCESS RESPONSE
-      ===================================== */
+      if (
+        finalAttendedBy.length === 0 &&
+        Array.isArray(existingLead.attended_by)
+      ) {
+        finalAttendedBy = existingLead.attended_by;
+      }
 
-      console.log(
-        "VISIT CREATED:",
-        visit._id
-      );
+      /* MANAGER */
 
-      console.log(
-        "LINKED LEAD:",
-        visit.leadId
-      );
+      if (existingLead.assigned_manager) {
+        finalManager = existingLead.assigned_manager;
+      }
 
+      /* DEPARTMENT */
 
-      res.status(201).json({
+      if (existingLead.department) {
+        finalDepartment = existingLead.department;
+      }
 
-        success: true,
+      /* SOURCE */
 
-        message:
-          existingLead
-            ? "Existing Lead + Separate Reception Visit created ✅"
-            : "New Reception Lead + Visit created ✅",
-
-        visit
-
-      });
-
+      if (existingLead.source) {
+        finalSource = existingLead.source;
+      }
     }
 
+    /* =====================================
+       CREATE SEPARATE VISIT
+    ===================================== */
 
-    catch (err) {
+    const visit = await Visit.create({
+      leadId: existingLead
+        ? existingLead._id
+        : leadId || null,
 
-      console.error(
-        "CREATE VISIT ERROR:",
-        err
-      );
+      clientName: String(clientName).trim(),
 
+      mobile: normalizedMobile,
 
-      res.status(500).json({
+      project: project || "",
 
-        success: false,
+      visitDate: visitDate || new Date(),
 
-        message:
-          "Visit create failed ❌",
+      // IMPORTANT: User ने select केलेली exact value
+      clientType: finalClientType,
 
-        error:
-          err.message
+      attendedManager: attendedManager || null,
 
+      receptionUser: receptionUser || null,
+
+      visitStatus: visitStatus || "IN_OFFICE",
+
+      bookingStatus: bookingStatus || "PENDING",
+
+      calling_by: finalCallingBy,
+
+      attended_by: finalAttendedBy,
+
+      // Site Visit By selected executive emails
+      site_visit_by: finalSiteVisitBy,
+
+      // Closing By selected executive emails
+      closing_by: finalClosingBy,
+
+      remark: remark || "",
+
+      regarding: regarding || "",
+
+      assigned_manager: finalManager,
+
+      department: finalDepartment,
+
+      source: finalSource,
+
+      assigned_to: finalAssignedTo,
+
+      status: status || "New"
+    });
+
+    /* =====================================
+       NEW WALK-IN ONLY
+    ===================================== */
+
+    if (!existingLead) {
+      const newReceptionLead = await Lead.create({
+        name: String(clientName).trim(),
+
+        phone: normalizedMobile,
+
+        project: project || "",
+
+        visitDate: visitDate || new Date(),
+
+        source: source || "Visit",
+
+        status: status || "New",
+
+        // Selected Client Type
+        clientType: finalClientType,
+
+        assigned_manager:
+          manager?.email ||
+          assigned_manager ||
+          "",
+
+        visit_created: true,
+
+        visit_status: visitStatus || "IN_OFFICE",
+
+        created_by: "Reception",
+
+        department: department || "",
+
+        assigned_to: assigned_to || "",
+
+        assigned_to_email: assigned_to || "",
+
+        attended_by: finalAttendedBy,
+
+        site_visit_by: finalSiteVisitBy,
+
+        closing_by: finalClosingBy
       });
 
+      /* LINK VISIT TO NEW LEAD */
+
+      visit.leadId = newReceptionLead._id;
+
+      await visit.save();
     }
 
+    /* =====================================
+       SUCCESS RESPONSE
+    ===================================== */
+
+    console.log("VISIT CREATED:", visit._id);
+    console.log("LINKED LEAD:", visit.leadId);
+    console.log("SAVED CLIENT TYPE:", visit.clientType);
+
+    return res.status(201).json({
+      success: true,
+
+      message: existingLead
+        ? "Existing Lead + Separate Reception Visit created"
+        : "New Reception Lead + Visit created",
+
+      visit
+    });
+
+  } catch (err) {
+    console.error("CREATE VISIT ERROR:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Visit create failed",
+      error: err.message
+    });
   }
+});
 
-);
 
 /* =========================================
    GET ALL VISITS
@@ -5168,9 +4998,7 @@ app.post("/api/affordable-website-enquiry", async (req, res) => {
    ADD LEAD
 ========================================= */
 app.post("/api/add-lead", async (req, res) => {
-
   try {
-
     const {
       name,
       phone,
