@@ -12811,6 +12811,26 @@ const isPenCampaign = [
   adsetNameForAssignment
 ].some(name => /\bpen\b/i.test(name));
 
+
+// ==========================================
+// CHECK HIRING IN CAMPAIGN / AD / ADSET NAME
+// ==========================================
+
+const isHiringCampaign = [
+  campaignNameForAssignment,
+  adNameForAssignment,
+  adsetNameForAssignment
+].some(name => /hiring/i.test(name));
+
+console.log("HIRING CAMPAIGN CHECK:", {
+  campaign: campaignNameForAssignment,
+  ad: adNameForAssignment,
+  adset: adsetNameForAssignment,
+  isHiringCampaign
+});
+
+
+
 console.log("PEN CAMPAIGN CHECK:", {
   campaign: campaignNameForAssignment,
   ad: adNameForAssignment,
@@ -12850,6 +12870,47 @@ if (isPenCampaign) {
   );
 
 }
+ 
+
+// ==========================================
+// HIRING CAMPAIGN - FIXED ASSIGNMENT
+// ==========================================
+
+else if (isHiringCampaign) {
+
+  const shraddha = await User.findOne({
+    email: "shraddha@zaminwale.com"
+  });
+
+  if (!shraddha) {
+
+    console.error(
+      "HIRING USER NOT FOUND ❌: shraddha@zaminwale.com"
+    );
+
+    continue;
+  }
+
+  assignment = {
+
+    assigned_to_email: shraddha.email,
+
+    assigned_to:
+      shraddha.name ||
+      shraddha.userName ||
+      shraddha.username ||
+      shraddha.email
+
+  };
+
+  console.log(
+    "HIRING CAMPAIGN FIXED ASSIGNED ✅:",
+    assignment.assigned_to_email
+  );
+
+}
+
+
 
 // ==========================================
 // AFFORDABLE LIFE PAGE
