@@ -722,6 +722,25 @@ const visitSchema = new mongoose.Schema(
       }
     ],
 
+    /* =========================================
+   SITE VISIT BY
+========================================= */
+
+site_visit_by: [
+  {
+    type: String
+  }
+],
+
+/* =========================================
+   CLOSING BY
+========================================= */
+
+closing_by: [
+  {
+    type: String
+  }
+],
 
     /* =========================================
        OTHER DETAILS
@@ -3972,9 +3991,6 @@ app.get("/api/search-client-details/:search", async (req, res) => {
 
 });
 
-/* =========================================
-   CREATE VISIT
-========================================= */
 
 /* =========================================
    CREATE VISIT
@@ -4019,7 +4035,6 @@ app.post("/api/create-visit", async (req, res) => {
 
     const allowedClientTypes = ["New", "Old", "Other"];
 
-    // Frontend मधून आलेली exact value ठेवायची
     const finalClientType = String(clientType || "New").trim();
 
     if (!allowedClientTypes.includes(finalClientType)) {
@@ -4139,6 +4154,7 @@ app.post("/api/create-visit", async (req, res) => {
         finalAttendedBy = existingLead.attended_by;
       }
 
+      
       /* MANAGER */
 
       if (existingLead.assigned_manager) {
