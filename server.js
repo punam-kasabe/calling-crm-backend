@@ -787,7 +787,8 @@ closing_by: [
 
       enum: [
         "New",
-        "Old"
+        "Old",
+          "Other"
       ],
 
       default: "New"
