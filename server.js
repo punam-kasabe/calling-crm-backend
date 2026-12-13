@@ -4137,16 +4137,7 @@ app.post("/api/create-visit", async (req, res) => {
         assigned_to ||
         "";
 
-      /* CALLING BY */
-
-      if (existingLead.assigned_to) {
-        finalCallingBy = [existingLead.assigned_to];
-      } else if (existingLead.assigned_to_email) {
-        finalCallingBy = [existingLead.assigned_to_email];
-      } else if (existingLead.assignedTo) {
-        finalCallingBy = [existingLead.assignedTo];
-      }
-
+     
       /* ATTENDED BY */
 
       if (
