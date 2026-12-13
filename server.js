@@ -4243,7 +4243,7 @@ app.post("/api/create-visit", async (req, res) => {
 
         source: source || "Visit",
 
-        status: status || "New",
+        status: "Site Visit Done",
 
         // Selected Client Type
         clientType: finalClientType,
