@@ -12789,42 +12789,135 @@ else if (
 
 }
 
+
 // ==========================================
 // ZAMINWALE.COM PAGE
+// ROUND ROBIN - SHAILA, JYOTI, VRUSHALI
 // ==========================================
 
 else if (
   String(pageId || "").trim() === shailaPageId
 ) {
 
-  const shaila = await User.findOne({
-    email: "shaila@zaminwale.com"
-  });
+  const executiveEmails = [
+    "shaila@zaminwale.com",
+    "jyoti@zaminwale.com",
+    "vrushali@zaminwale.com"
+  ];
 
-  if (!shaila) {
+  const executives = await User.find({
+    email: {
+      $in: executiveEmails
+    }
+  }).select("name userName username email");
+
+  if (!executives.length) {
 
     console.error(
-      "CRM USER NOT FOUND: shaila@zaminwale.com"
+      "ZAMINWALE.COM ROUND ROBIN: NO EXECUTIVES FOUND ❌"
     );
 
     continue;
   }
 
+  // FIXED ORDER:
+  // Shaila → Jyoti → Vrushali
+
+  const orderedExecutives = executiveEmails
+    .map((email) =>
+      executives.find(
+        (user) =>
+          String(user.email || "").toLowerCase() ===
+          email.toLowerCase()
+      )
+    )
+    .filter(Boolean);
+
+  if (!orderedExecutives.length) {
+
+    console.error(
+      "ZAMINWALE.COM ROUND ROBIN: NO VALID EXECUTIVES FOUND ❌"
+    );
+
+    continue;
+  }
+
+  // FIND LAST ASSIGNED LEAD FROM ZAMINWALE.COM PAGE
+
+  const lastLead = await Lead.findOne({
+
+    source: "Facebook",
+
+    meta_page_id: shailaPageId,
+
+    assigned_to_email: {
+      $in: executiveEmails
+    }
+
+  }).sort({
+
+    assignedDate: -1,
+    created_date: -1
+
+  });
+
+  let nextIndex = 0;
+
+  if (lastLead?.assigned_to_email) {
+
+    const lastEmail = String(
+      lastLead.assigned_to_email
+    ).toLowerCase();
+
+    const lastIndex = executiveEmails.findIndex(
+      (email) =>
+        email.toLowerCase() === lastEmail
+    );
+
+    if (lastIndex !== -1) {
+
+      nextIndex =
+        (lastIndex + 1) % orderedExecutives.length;
+
+    }
+  }
+
+  const nextExecutive =
+    orderedExecutives[nextIndex];
+
   assignment = {
 
-    assigned_to_email: shaila.email,
+    assigned_to_email: nextExecutive.email,
 
     assigned_to:
-      shaila.name ||
-      shaila.userName ||
-      shaila.username ||
-      shaila.email
+      nextExecutive.name ||
+      nextExecutive.userName ||
+      nextExecutive.username ||
+      nextExecutive.email
 
   };
 
   console.log(
-    "ZAMINWALE.COM FIXED ASSIGNED:",
+    "=========================================="
+  );
+
+  console.log(
+    "ZAMINWALE.COM ROUND ROBIN ASSIGNED:",
     assignment.assigned_to_email
+  );
+
+  console.log(
+    "LAST EXECUTIVE:",
+    lastLead?.assigned_to_email || "NONE"
+  );
+
+  console.log(
+    "NEXT EXECUTIVE:",
+    assignment.assigned_to_email
+  );
+
+  console.log(
+    "=========================================="
   );
 
 }
