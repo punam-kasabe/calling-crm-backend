@@ -138,6 +138,8 @@ app.use(
 app.use(express.json());
 
 
+
+
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
@@ -4115,57 +4117,88 @@ app.post("/api/create-visit", async (req, res) => {
     let finalDepartment = department || "";
     let finalSource = source || "";
 
-    /* =====================================
-       EXISTING CALLING LEAD FOUND
-    ===================================== */
+   
+if (existingLead) {
+  console.log("=================================");
+  console.log("EXISTING CALLING LEAD FOUND");
+  console.log("Lead ID:", existingLead._id);
+  console.log("Lead Assigned To:", existingLead.assigned_to);
+  console.log("=================================");
 
-    if (existingLead) {
-      console.log("=================================");
-      console.log("EXISTING CALLING LEAD FOUND");
-      console.log("Lead ID:", existingLead._id);
-      console.log("Lead Assigned To:", existingLead.assigned_to);
-      console.log("=================================");
+  /* ATTENDED BY */
 
-      /*
-       * Original Lead update करायची नाही.
-       * फक्त Visit record तयार करायचा.
-       */
+  if (
+    finalAttendedBy.length === 0 &&
+    Array.isArray(existingLead.attended_by)
+  ) {
+    finalAttendedBy = existingLead.attended_by;
+  }
 
-      finalAssignedTo =
-        existingLead.assigned_to ||
-        existingLead.assigned_to_email ||
-        assigned_to ||
-        "";
+  /* MANAGER */
 
-     
-      /* ATTENDED BY */
+  if (existingLead.assigned_manager) {
+    finalManager = existingLead.assigned_manager;
+  }
 
-      if (
-        finalAttendedBy.length === 0 &&
-        Array.isArray(existingLead.attended_by)
-      ) {
-        finalAttendedBy = existingLead.attended_by;
-      }
+  /* DEPARTMENT */
 
-      
-      /* MANAGER */
+  if (existingLead.department) {
+    finalDepartment = existingLead.department;
+  }
 
-      if (existingLead.assigned_manager) {
-        finalManager = existingLead.assigned_manager;
-      }
+  /* SOURCE */
 
-      /* DEPARTMENT */
+  if (existingLead.source) {
+    finalSource = existingLead.source;
+  }
 
-      if (existingLead.department) {
-        finalDepartment = existingLead.department;
-      }
+  /* SITE VISIT EXECUTIVE ASSIGNMENT */
 
-      /* SOURCE */
+  const siteVisitEmail = String(
+    finalSiteVisitBy[0] || ""
+  ).trim().toLowerCase();
 
-      if (existingLead.source) {
-        finalSource = existingLead.source;
-      }
-    }
+  if (!siteVisitEmail) {
+    return res.status(400).json({
+      success: false,
+      message: "Please select Site Visit By Executive"
+    });
+  }
+
+  const siteVisitExecutive = await User.findOne({
+    email: siteVisitEmail
+  });
+
+  if (!siteVisitExecutive) {
+    return res.status(400).json({
+      success: false,
+      message: "Selected Site Visit Executive not found"
+    });
+  }
+
+  /* SAME LEAD ASSIGN TO SELECTED EXECUTIVE */
+
+  existingLead.assignedTo = siteVisitExecutive.name;
+  existingLead.assigned_to = siteVisitExecutive.email;
+  existingLead.assigned_to_email = siteVisitExecutive.email;
+  existingLead.executive_email = siteVisitExecutive.email;
+
+  existingLead.status = "Site Visit Done";
+  existingLead.visit_created = true;
+  existingLead.visit_status = visitStatus || "IN_OFFICE";
+
+  existingLead.site_visit_by = finalSiteVisitBy;
+  existingLead.attended_by = finalAttendedBy;
+
+  await existingLead.save();
+
+  finalAssignedTo = siteVisitExecutive.email;
+
+  console.log(
+    "SITE VISIT LEAD ASSIGNED TO:",
+    siteVisitExecutive.email
+  );
+}
 
     /* =====================================
        CREATE SEPARATE VISIT
@@ -4220,57 +4253,95 @@ app.post("/api/create-visit", async (req, res) => {
       status: status || "New"
     });
 
-    /* =====================================
-       NEW WALK-IN ONLY
-    ===================================== */
+    
+if (!existingLead) {
 
-    if (!existingLead) {
-      const newReceptionLead = await Lead.create({
-        name: String(clientName).trim(),
+  /* SITE VISIT EXECUTIVE FIND */
 
-        phone: normalizedMobile,
+  const siteVisitEmail = String(
+    finalSiteVisitBy[0] || ""
+  ).trim().toLowerCase();
 
-        project: project || "",
+  if (!siteVisitEmail) {
+    return res.status(400).json({
+      success: false,
+      message: "Please select Site Visit By Executive"
+    });
+  }
 
-        visitDate: visitDate || new Date(),
+  const siteVisitExecutive = await User.findOne({
+    email: siteVisitEmail
+  });
 
-        source: source || "Visit",
+  if (!siteVisitExecutive) {
+    return res.status(400).json({
+      success: false,
+      message: "Selected Site Visit Executive not found"
+    });
+  }
 
-        status: "Site Visit Done",
+  /* CREATE ONE RECEPTION LEAD */
 
-        // Selected Client Type
-        clientType: finalClientType,
+  const newReceptionLead = await Lead.create({
+    name: String(clientName).trim(),
 
-        assigned_manager:
-          manager?.email ||
-          assigned_manager ||
-          "",
+    phone: normalizedMobile,
 
-        visit_created: true,
+    project: project || "",
 
-        visit_status: visitStatus || "IN_OFFICE",
+    visitDate: visitDate || new Date(),
 
-        created_by: "Reception",
+    source: source || "Visit",
 
-        department: department || "",
+    status: "Site Visit Done",
 
-        assigned_to: assigned_to || "",
+    clientType: finalClientType,
 
-        assigned_to_email: assigned_to || "",
+    assigned_manager:
+      manager?.email ||
+      assigned_manager ||
+      "",
 
-        attended_by: finalAttendedBy,
+    visit_created: true,
 
-        site_visit_by: finalSiteVisitBy,
+    visit_status: visitStatus || "IN_OFFICE",
 
-        closing_by: finalClosingBy
-      });
+    created_by: "Reception",
 
-      /* LINK VISIT TO NEW LEAD */
+    department: department || "",
 
-      visit.leadId = newReceptionLead._id;
+    /* ASSIGN TO SELECTED EXECUTIVE */
 
-      await visit.save();
-    }
+    assignedTo: siteVisitExecutive.name,
+
+    assigned_to: siteVisitExecutive.email,
+
+    assigned_to_email: siteVisitExecutive.email,
+
+    executive_email: siteVisitExecutive.email,
+
+    attended_by: finalAttendedBy,
+
+    site_visit_by: finalSiteVisitBy,
+
+    closing_by: finalClosingBy
+  });
+
+  /* LINK VISIT TO SAME LEAD */
+
+  visit.leadId = newReceptionLead._id;
+
+  visit.assigned_to = siteVisitExecutive.email;
+
+  await visit.save();
+
+  finalAssignedTo = siteVisitExecutive.email;
+
+  console.log(
+    "NEW WALK-IN ASSIGNED TO:",
+    siteVisitExecutive.email
+  );
+}
 
     /* =====================================
        SUCCESS RESPONSE
@@ -14045,6 +14116,122 @@ app.post("/api/update-campaign-by-phone-list", async (req, res) => {
     });
   }
 });
+
+
+/* =========================================
+   WHATSAPP CLOUD API WEBHOOK
+   ZAMINWALE CRM
+========================================= */
+
+// =========================================
+// 1. WHATSAPP WEBHOOK VERIFICATION
+// =========================================
+
+app.get("/api/whatsapp/webhook", (req, res) => {
+  try {
+    const mode = req.query["hub.mode"];
+    const token = req.query["hub.verify_token"];
+    const challenge = req.query["hub.challenge"];
+
+    const VERIFY_TOKEN =
+      process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
+
+    if (
+      mode === "subscribe" &&
+      VERIFY_TOKEN &&
+      token === VERIFY_TOKEN
+    ) {
+      console.log("WHATSAPP WEBHOOK VERIFIED");
+
+      return res.status(200).send(challenge);
+    }
+
+    console.log("WHATSAPP WEBHOOK VERIFICATION FAILED");
+
+    return res.sendStatus(403);
+
+  } catch (error) {
+    console.error("WHATSAPP VERIFY ERROR:", error);
+    return res.sendStatus(500);
+  }
+});
+
+
+// =========================================
+// 2. WHATSAPP INCOMING MESSAGES & STATUS
+// =========================================
+
+app.post("/api/whatsapp/webhook", (req, res) => {
+  try {
+    const body = req.body;
+
+    if (body && body.object === "whatsapp_business_account") {
+
+      const entries = body.entry || [];
+
+      entries.forEach((entry) => {
+
+        const changes = entry.changes || [];
+
+        changes.forEach((change) => {
+
+          const value = change.value || {};
+
+          // =================================
+          // INCOMING WHATSAPP MESSAGES
+          // =================================
+
+          if (change.field === "messages") {
+
+            const messages = value.messages || [];
+
+            messages.forEach((message) => {
+
+              console.log("WHATSAPP INCOMING MESSAGE:", {
+                from: message.from,
+                message_id: message.id,
+                type: message.type,
+                timestamp: message.timestamp
+              });
+
+            });
+
+            // =================================
+            // MESSAGE DELIVERY / READ STATUS
+            // =================================
+
+            const statuses = value.statuses || [];
+
+            statuses.forEach((status) => {
+
+              console.log("WHATSAPP MESSAGE STATUS:", {
+                message_id: status.id,
+                recipient_id: status.recipient_id,
+                status: status.status,
+                timestamp: status.timestamp
+              });
+
+            });
+
+          }
+
+        });
+
+      });
+
+      return res.sendStatus(200);
+    }
+
+    return res.sendStatus(200);
+
+  } catch (error) {
+
+    console.error("WHATSAPP WEBHOOK ERROR:", error);
+
+    return res.sendStatus(500);
+  }
+});
+
 
 server.listen(PORT, () => {
 
