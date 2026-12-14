@@ -3996,6 +3996,7 @@ app.get("/api/search-client-details/:search", async (req, res) => {
 });
 
 
+
 /* =========================================
    CREATE VISIT
 ========================================= */
@@ -4038,7 +4039,6 @@ app.post("/api/create-visit", async (req, res) => {
     }
 
     const allowedClientTypes = ["New", "Old", "Other"];
-
     const finalClientType = String(clientType || "New").trim();
 
     if (!allowedClientTypes.includes(finalClientType)) {
@@ -4083,29 +4083,21 @@ app.post("/api/create-visit", async (req, res) => {
        PREPARE VISIT DATA
     ===================================== */
 
-    let finalCallingBy = Array.isArray(calling_by)
+    const finalCallingBy = Array.isArray(calling_by)
       ? calling_by
-      : calling_by
-        ? [calling_by]
-        : [];
+      : calling_by ? [calling_by] : [];
 
     let finalAttendedBy = Array.isArray(attended_by)
       ? attended_by
-      : attended_by
-        ? [attended_by]
-        : [];
+      : attended_by ? [attended_by] : [];
 
-    let finalSiteVisitBy = Array.isArray(site_visit_by)
+    const finalSiteVisitBy = Array.isArray(site_visit_by)
       ? site_visit_by
-      : site_visit_by
-        ? [site_visit_by]
-        : [];
+      : site_visit_by ? [site_visit_by] : [];
 
-    let finalClosingBy = Array.isArray(closing_by)
+    const finalClosingBy = Array.isArray(closing_by)
       ? closing_by
-      : closing_by
-        ? [closing_by]
-        : [];
+      : closing_by ? [closing_by] : [];
 
     let finalAssignedTo = assigned_to || "";
 
@@ -4117,88 +4109,60 @@ app.post("/api/create-visit", async (req, res) => {
     let finalDepartment = department || "";
     let finalSource = source || "";
 
-   
-if (existingLead) {
-  console.log("=================================");
-  console.log("EXISTING CALLING LEAD FOUND");
-  console.log("Lead ID:", existingLead._id);
-  console.log("Lead Assigned To:", existingLead.assigned_to);
-  console.log("=================================");
+    /* =====================================
+       VALIDATE SITE VISIT EXECUTIVE
+    ===================================== */
 
-  /* ATTENDED BY */
+    const siteVisitEmail = String(
+      finalSiteVisitBy[0] || ""
+    ).trim().toLowerCase();
 
-  if (
-    finalAttendedBy.length === 0 &&
-    Array.isArray(existingLead.attended_by)
-  ) {
-    finalAttendedBy = existingLead.attended_by;
-  }
+    if (!siteVisitEmail) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select Site Visit By Executive"
+      });
+    }
 
-  /* MANAGER */
-
-  if (existingLead.assigned_manager) {
-    finalManager = existingLead.assigned_manager;
-  }
-
-  /* DEPARTMENT */
-
-  if (existingLead.department) {
-    finalDepartment = existingLead.department;
-  }
-
-  /* SOURCE */
-
-  if (existingLead.source) {
-    finalSource = existingLead.source;
-  }
-
-  /* SITE VISIT EXECUTIVE ASSIGNMENT */
-
-  const siteVisitEmail = String(
-    finalSiteVisitBy[0] || ""
-  ).trim().toLowerCase();
-
-  if (!siteVisitEmail) {
-    return res.status(400).json({
-      success: false,
-      message: "Please select Site Visit By Executive"
+    const siteVisitExecutive = await User.findOne({
+      email: siteVisitEmail
     });
-  }
 
-  const siteVisitExecutive = await User.findOne({
-    email: siteVisitEmail
-  });
+    if (!siteVisitExecutive) {
+      return res.status(400).json({
+        success: false,
+        message: "Selected Site Visit Executive not found"
+      });
+    }
 
-  if (!siteVisitExecutive) {
-    return res.status(400).json({
-      success: false,
-      message: "Selected Site Visit Executive not found"
-    });
-  }
+    finalAssignedTo = siteVisitExecutive.email;
 
-  /* SAME LEAD ASSIGN TO SELECTED EXECUTIVE */
+    /* =====================================
+       PRESERVE EXISTING LEAD DETAILS
+    ===================================== */
 
-  existingLead.assignedTo = siteVisitExecutive.name;
-  existingLead.assigned_to = siteVisitExecutive.email;
-  existingLead.assigned_to_email = siteVisitExecutive.email;
-  existingLead.executive_email = siteVisitExecutive.email;
+    if (existingLead) {
+      console.log("EXISTING CALLING LEAD FOUND:", existingLead._id);
 
-  existingLead.status = "Site Visit Done";
-  existingLead.visit_created = true;
-  existingLead.visit_status = visitStatus || "IN_OFFICE";
+      if (
+        finalAttendedBy.length === 0 &&
+        Array.isArray(existingLead.attended_by)
+      ) {
+        finalAttendedBy = existingLead.attended_by;
+      }
 
-  existingLead.site_visit_by = finalSiteVisitBy;
-  existingLead.attended_by = finalAttendedBy;
+      if (existingLead.assigned_manager) {
+        finalManager = existingLead.assigned_manager;
+      }
 
-  await existingLead.save();
+      if (existingLead.department) {
+        finalDepartment = existingLead.department;
+      }
 
-  finalAssignedTo = siteVisitExecutive.email;
-
-  console.log(
-    "SITE VISIT LEAD ASSIGNED TO:",
-    siteVisitExecutive.email
-  );
-}
+      if (existingLead.source) {
+        finalSource = existingLead.source;
+      }
+    }
 
     /* =====================================
        CREATE SEPARATE VISIT
@@ -4217,7 +4181,6 @@ if (existingLead) {
 
       visitDate: visitDate || new Date(),
 
-      // IMPORTANT: User ने select केलेली exact value
       clientType: finalClientType,
 
       attendedManager: attendedManager || null,
@@ -4232,10 +4195,8 @@ if (existingLead) {
 
       attended_by: finalAttendedBy,
 
-      // Site Visit By selected executive emails
       site_visit_by: finalSiteVisitBy,
 
-      // Closing By selected executive emails
       closing_by: finalClosingBy,
 
       remark: remark || "",
@@ -4253,95 +4214,93 @@ if (existingLead) {
       status: status || "New"
     });
 
-    
-if (!existingLead) {
+    /* =====================================
+       EXISTING LEAD:
+       UPDATE SAME LEAD, NO DUPLICATE
+    ===================================== */
 
-  /* SITE VISIT EXECUTIVE FIND */
+    if (existingLead) {
+      existingLead.assignedTo = siteVisitExecutive.name;
+      existingLead.assigned_to = siteVisitExecutive.email;
+      existingLead.assigned_to_email = siteVisitExecutive.email;
+      existingLead.executive_email = siteVisitExecutive.email;
 
-  const siteVisitEmail = String(
-    finalSiteVisitBy[0] || ""
-  ).trim().toLowerCase();
+      existingLead.status = "Site Visit Done";
+      existingLead.visit_created = true;
+      existingLead.visit_status = visitStatus || "IN_OFFICE";
 
-  if (!siteVisitEmail) {
-    return res.status(400).json({
-      success: false,
-      message: "Please select Site Visit By Executive"
-    });
-  }
+      existingLead.site_visit_by = finalSiteVisitBy;
+      existingLead.attended_by = finalAttendedBy;
 
-  const siteVisitExecutive = await User.findOne({
-    email: siteVisitEmail
-  });
+      await existingLead.save();
 
-  if (!siteVisitExecutive) {
-    return res.status(400).json({
-      success: false,
-      message: "Selected Site Visit Executive not found"
-    });
-  }
+      console.log(
+        "EXISTING LEAD ASSIGNED TO:",
+        siteVisitExecutive.email
+      );
+    }
 
-  /* CREATE ONE RECEPTION LEAD */
+    /* =====================================
+       NEW WALK-IN:
+       CREATE ONE RECEPTION LEAD
+    ===================================== */
 
-  const newReceptionLead = await Lead.create({
-    name: String(clientName).trim(),
+    if (!existingLead) {
+      const newReceptionLead = await Lead.create({
+        name: String(clientName).trim(),
 
-    phone: normalizedMobile,
+        phone: normalizedMobile,
 
-    project: project || "",
+        project: project || "",
 
-    visitDate: visitDate || new Date(),
+        visitDate: visitDate || new Date(),
 
-    source: source || "Visit",
+        source: source || "Visit",
 
-    status: "Site Visit Done",
+        status: "Site Visit Done",
 
-    clientType: finalClientType,
+        clientType: finalClientType,
 
-    assigned_manager:
-      manager?.email ||
-      assigned_manager ||
-      "",
+        assigned_manager:
+          manager?.email ||
+          assigned_manager ||
+          "",
 
-    visit_created: true,
+        visit_created: true,
 
-    visit_status: visitStatus || "IN_OFFICE",
+        visit_status: visitStatus || "IN_OFFICE",
 
-    created_by: "Reception",
+        created_by: "Reception",
 
-    department: department || "",
+        department: department || "",
 
-    /* ASSIGN TO SELECTED EXECUTIVE */
+        assignedTo: siteVisitExecutive.name,
 
-    assignedTo: siteVisitExecutive.name,
+        assigned_to: siteVisitExecutive.email,
 
-    assigned_to: siteVisitExecutive.email,
+        assigned_to_email: siteVisitExecutive.email,
 
-    assigned_to_email: siteVisitExecutive.email,
+        executive_email: siteVisitExecutive.email,
 
-    executive_email: siteVisitExecutive.email,
+        attended_by: finalAttendedBy,
 
-    attended_by: finalAttendedBy,
+        site_visit_by: finalSiteVisitBy,
 
-    site_visit_by: finalSiteVisitBy,
+        closing_by: finalClosingBy
+      });
 
-    closing_by: finalClosingBy
-  });
+      /* LINK VISIT TO NEW LEAD */
 
-  /* LINK VISIT TO SAME LEAD */
+      visit.leadId = newReceptionLead._id;
+      visit.assigned_to = siteVisitExecutive.email;
 
-  visit.leadId = newReceptionLead._id;
+      await visit.save();
 
-  visit.assigned_to = siteVisitExecutive.email;
-
-  await visit.save();
-
-  finalAssignedTo = siteVisitExecutive.email;
-
-  console.log(
-    "NEW WALK-IN ASSIGNED TO:",
-    siteVisitExecutive.email
-  );
-}
+      console.log(
+        "NEW WALK-IN ASSIGNED TO:",
+        siteVisitExecutive.email
+      );
+    }
 
     /* =====================================
        SUCCESS RESPONSE
@@ -5609,37 +5568,59 @@ app.post(
 
       let query = {};
 
-      // =========================================
-      // HIDE RECEPTION CREATED LEADS
-      // =========================================
+    
+// =========================================
+// ROLE FILTER
+// =========================================
 
-      query.created_by = {
-        $ne: "Reception"
-      };
+const userRole = role?.toLowerCase().trim();
 
-      // =========================================
-      // ROLE FILTER
-      // =========================================
+// =========================================
+// RECEPTION / EXECUTIVE LEAD VISIBILITY
+// =========================================
 
-      const userRole = role?.toLowerCase();
+// Executive ला त्याच्या assigned_to नुसार
+// Reception-created Lead सुद्धा दिसेल.
 
-      if (userRole === "executive") {
+if (userRole === "executive") {
 
-        query.assigned_to =
-          email
-            ?.toLowerCase()
-            .trim();
+  query.assigned_to = email
+    ?.toLowerCase()
+    .trim();
 
-      }
+}
 
-      if (userRole === "manager") {
+// Reception ला Reception-created Leads
+// सुद्धा दिसतील.
 
-        query.assigned_manager =
-          email
-            ?.toLowerCase()
-            .trim();
+else if (userRole === "reception") {
 
-      }
+  // Do not hide Reception-created Leads
+
+}
+
+// इतर Roles साठी जुना नियम कायम.
+
+else {
+
+  query.created_by = {
+    $ne: "Reception"
+  };
+
+}
+
+// =========================================
+// MANAGER FILTER
+// =========================================
+
+if (userRole === "manager") {
+
+  query.assigned_manager =
+    email
+      ?.toLowerCase()
+      .trim();
+
+}
 
       // =========================================
       // STATUS FILTER
