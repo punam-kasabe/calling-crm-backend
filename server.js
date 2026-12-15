@@ -4109,33 +4109,32 @@ app.post("/api/create-visit", async (req, res) => {
     let finalDepartment = department || "";
     let finalSource = source || "";
 
-    /* =====================================
-       VALIDATE SITE VISIT EXECUTIVE
-    ===================================== */
+ 
+/* =====================================
+   SITE VISIT BY - OPTIONAL
+   DATABASE USER OR MANUAL NAME
+===================================== */
 
-    const siteVisitEmail = String(
-      finalSiteVisitBy[0] || ""
-    ).trim().toLowerCase();
+const siteVisitValue = String(
+  finalSiteVisitBy[0] || ""
+).trim();
 
-    if (!siteVisitEmail) {
-      return res.status(400).json({
-        success: false,
-        message: "Please select Site Visit By Executive"
-      });
-    }
+let siteVisitExecutive = null;
 
-    const siteVisitExecutive = await User.findOne({
-      email: siteVisitEmail
-    });
+// Only look up MongoDB user when selected value is an email
+if (siteVisitValue && siteVisitValue.includes("@")) {
+  siteVisitExecutive = await User.findOne({
+    email: siteVisitValue.toLowerCase()
+  });
+}
 
-    if (!siteVisitExecutive) {
-      return res.status(400).json({
-        success: false,
-        message: "Selected Site Visit Executive not found"
-      });
-    }
+// Assign lead only when a real MongoDB user is selected
+if (siteVisitExecutive) {
+  finalAssignedTo = siteVisitExecutive.email;
+} else {
+  finalAssignedTo = existingLead?.assigned_to || assigned_to || "";
+}
 
-    finalAssignedTo = siteVisitExecutive.email;
 
     /* =====================================
        PRESERVE EXISTING LEAD DETAILS
@@ -4214,32 +4213,35 @@ app.post("/api/create-visit", async (req, res) => {
       status: status || "New"
     });
 
-    /* =====================================
-       EXISTING LEAD:
-       UPDATE SAME LEAD, NO DUPLICATE
-    ===================================== */
+  /* =====================================
+   EXISTING LEAD:
+   UPDATE SAME LEAD, NO DUPLICATE
+===================================== */
 
-    if (existingLead) {
-      existingLead.assignedTo = siteVisitExecutive.name;
-      existingLead.assigned_to = siteVisitExecutive.email;
-      existingLead.assigned_to_email = siteVisitExecutive.email;
-      existingLead.executive_email = siteVisitExecutive.email;
+if (existingLead) {
 
-      existingLead.status = "Site Visit Done";
-      existingLead.visit_created = true;
-      existingLead.visit_status = visitStatus || "IN_OFFICE";
+  // Update assignment only when actual MongoDB user is selected
+  if (siteVisitExecutive) {
+    existingLead.assignedTo = siteVisitExecutive.name;
+    existingLead.assigned_to = siteVisitExecutive.email;
+    existingLead.assigned_to_email = siteVisitExecutive.email;
+    existingLead.executive_email = siteVisitExecutive.email;
+  }
 
-      existingLead.site_visit_by = finalSiteVisitBy;
-      existingLead.attended_by = finalAttendedBy;
+  existingLead.status = "Site Visit Done";
+  existingLead.visit_created = true;
+  existingLead.visit_status = visitStatus || "IN_OFFICE";
 
-      await existingLead.save();
+  existingLead.site_visit_by = finalSiteVisitBy;
+  existingLead.attended_by = finalAttendedBy;
 
-      console.log(
-        "EXISTING LEAD ASSIGNED TO:",
-        siteVisitExecutive.email
-      );
-    }
+  await existingLead.save();
 
+  console.log(
+    "EXISTING LEAD ASSIGNED TO:",
+    siteVisitExecutive?.email || "Existing assignment preserved"
+  );
+}
     /* =====================================
        NEW WALK-IN:
        CREATE ONE RECEPTION LEAD
@@ -4274,13 +4276,13 @@ app.post("/api/create-visit", async (req, res) => {
 
         department: department || "",
 
-        assignedTo: siteVisitExecutive.name,
+       assignedTo: siteVisitExecutive?.name || "",
 
-        assigned_to: siteVisitExecutive.email,
+       assigned_to: siteVisitExecutive?.email || "",
 
-        assigned_to_email: siteVisitExecutive.email,
+       assigned_to_email: siteVisitExecutive?.email || "",
 
-        executive_email: siteVisitExecutive.email,
+      executive_email: siteVisitExecutive?.email || "",
 
         attended_by: finalAttendedBy,
 
@@ -4292,7 +4294,7 @@ app.post("/api/create-visit", async (req, res) => {
       /* LINK VISIT TO NEW LEAD */
 
       visit.leadId = newReceptionLead._id;
-      visit.assigned_to = siteVisitExecutive.email;
+      visit.assigned_to = siteVisitExecutive?.email || "";
 
       await visit.save();
 
