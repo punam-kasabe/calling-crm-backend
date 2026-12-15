@@ -4276,14 +4276,13 @@ if (existingLead) {
 
         department: department || "",
 
-       assignedTo: siteVisitExecutive?.name || "",
+  assignedTo: siteVisitExecutive?.name || "",
 
-       assigned_to: siteVisitExecutive?.email || "",
+assigned_to: siteVisitExecutive?.email || "",
 
-       assigned_to_email: siteVisitExecutive?.email || "",
+assigned_to_email: siteVisitExecutive?.email || "",
 
-      executive_email: siteVisitExecutive?.email || "",
-
+executive_email: siteVisitExecutive?.email || "",
         attended_by: finalAttendedBy,
 
         site_visit_by: finalSiteVisitBy,
