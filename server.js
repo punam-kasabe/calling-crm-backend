@@ -5700,6 +5700,87 @@ lead.status_history.push({
 
 
 /* =========================================
+   GET ALL CAMPAIGN NAMES
+   PIPELINE DROPDOWN
+========================================= */
+
+app.post("/api/campaign-names", async (req, res) => {
+
+  try {
+
+    const { email, role } = req.body;
+
+    const userRole = role?.toLowerCase().trim();
+
+    let query = {};
+
+    // EXECUTIVE
+    if (userRole === "executive") {
+
+      query.assigned_to = email?.toLowerCase().trim();
+
+    }
+
+    // RECEPTION
+    else if (userRole === "reception") {
+
+      // Same visibility as filter-leads
+    }
+
+    // MANAGER
+    else if (userRole === "manager") {
+
+      query.assigned_manager = email?.toLowerCase().trim();
+
+    }
+
+    // ADMIN / OTHER ROLES
+    else {
+
+      query.created_by = {
+        $ne: "Reception"
+      };
+
+    }
+
+    const campaignNames = await Lead.distinct(
+      "meta_campaign_name",
+      {
+        ...query,
+        meta_campaign_name: {
+          $exists: true,
+          $nin: ["", null]
+        }
+      }
+    );
+
+    const cleanCampaignNames = campaignNames
+      .map(name => String(name).trim())
+      .filter(Boolean);
+
+    const uniqueCampaignNames = [
+      ...new Set(cleanCampaignNames)
+    ].sort((a, b) => a.localeCompare(b));
+
+    res.json({
+      success: true,
+      data: uniqueCampaignNames
+    });
+
+  } catch (err) {
+
+    console.error("CAMPAIGN NAMES ERROR:", err);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch campaign names"
+    });
+
+  }
+
+});
+
+/* =========================================
    FILTER LEADS
 ========================================= */
 
