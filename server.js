@@ -1196,10 +1196,7 @@ const META_EXECUTIVES = [
     name: "Vrushali",
     email: "vrushali@zaminwale.com"
   },
-  {
-    name: "Rakhi",
-    email: "rakhi@zaminwale.com"
-  },
+  
   {
     name: "Shaila",
     email: "shaila@zaminwale.com"
@@ -1734,10 +1731,7 @@ app.post("/api/collectchat-webhook", async (req, res) => {
         email: "shaila@zaminwale.com"
       },
 
-      {
-        name: "Rakhi",
-        email: "rakhi@zaminwale.com"
-      },
+      
 
     
 
@@ -5231,7 +5225,6 @@ const finalProject =
     : [
         "jyoti@zaminwale.com",
         "vrushali@zaminwale.com",
-        "rakhi@zaminwale.com",
         "manisha@zaminwale.com"
       ].includes(
         String(
@@ -13387,7 +13380,6 @@ else {
 
   const executiveEmails = [
     "jyoti@zaminwale.com",
-    "rakhi@zaminwale.com",
     "manisha@zaminwale.com",
     "vrushali@zaminwale.com"
   ];
