@@ -12740,7 +12740,15 @@ app.post("/api/meta-webhook", async (req, res) => {
          entry?.id || value?.page_id || ""
        ).trim();
         const formId = value?.form_id || "";
-        const adId = value?.ad_id || "";
+     let adId = String(value?.ad_id || "").trim();
+
+    console.log("META WEBHOOK RAW AD ID:", adId || "EMPTY");
+        console.log("META WEBHOOK AD DETAILS:", {
+  pageId,
+  leadgenId,
+  adId,
+  formId
+});
 
         if (!leadgenId) {
           console.log(
@@ -12780,6 +12788,59 @@ const metaResponse = await axios.get(graphUrl, {
 const metaLead = metaResponse.data || {};
 
 // ======================================
+// FETCH ADDITIONAL META AD DETAILS
+// ======================================
+
+let metaAdDetails = {};
+
+try {
+  const adDetailsResponse = await axios.get(graphUrl, {
+    params: {
+      fields:
+        "ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name",
+      access_token: pageAccessToken
+    },
+    timeout: 15000
+  });
+
+  metaAdDetails = adDetailsResponse.data || {};
+
+  console.log("META DIRECT CAMPAIGN DETAILS:", {
+    ad_id: metaAdDetails.ad_id || "",
+    ad_name: metaAdDetails.ad_name || "",
+    adset_name: metaAdDetails.adset_name || "",
+    campaign_id: metaAdDetails.campaign_id || "",
+    campaign_name: metaAdDetails.campaign_name || ""
+  });
+
+} catch (error) {
+  console.error(
+    "META DIRECT CAMPAIGN DETAILS ERROR:",
+    error?.response?.data || error.message
+  );
+}
+
+// ======================================
+// GET AD ID FROM META LEAD DETAILS
+// ======================================
+if (!adId) {
+  adId = String(
+    metaLead?.ad_id ||
+    metaAdDetails?.ad_id ||
+    ""
+  ).trim();
+}
+
+console.log("FINAL META AD ID:", adId || "EMPTY");
+
+console.log("META LEAD AD DETAILS:", {
+  ad_id: metaLead?.ad_id || "",
+  form_id: metaLead?.form_id || "",
+  leadgen_id: metaLead?.id || ""
+});
+
+
+// ======================================
 // FETCH FACEBOOK PAGE & CAMPAIGN DETAILS
 // ======================================
 
@@ -12788,10 +12849,74 @@ const metaPageName = await getMetaPageName(
   pageAccessToken
 );
 
-const campaignDetails = await getMetaCampaignDetails(
+console.log("CAMPAIGN LOOKUP INPUT:", {
+  pageId,
+  adId,
+  pageTokenAvailable: !!pageAccessToken,
+  affordableAdsTokenAvailable: !!process.env.META_ADS_ACCESS_TOKEN_AFFORDABLE,
+  zaminwaleAdsTokenAvailable: !!process.env.META_ADS_ACCESS_TOKEN_ZAMINWALE
+});
+
+
+// ======================================
+// GET CAMPAIGN DETAILS FROM AD API
+// ======================================
+
+const adLookupDetails = await getMetaCampaignDetails(
   adId,
   pageId
 );
+
+// ======================================
+// COMBINE DIRECT LEAD DETAILS + AD LOOKUP
+// ======================================
+
+const campaignDetails = {
+  success: Boolean(
+    metaAdDetails?.campaign_name ||
+    adLookupDetails?.campaign_name
+  ),
+
+  ad_id:
+    metaAdDetails?.ad_id ||
+    adLookupDetails?.ad_id ||
+    adId,
+
+  ad_name:
+    metaAdDetails?.ad_name ||
+    adLookupDetails?.ad_name ||
+    "",
+
+  adset_id:
+    metaAdDetails?.adset_id ||
+    adLookupDetails?.adset_id ||
+    "",
+
+  adset_name:
+    metaAdDetails?.adset_name ||
+    adLookupDetails?.adset_name ||
+    "",
+
+  campaign_id:
+    metaAdDetails?.campaign_id ||
+    adLookupDetails?.campaign_id ||
+    "",
+
+  campaign_name:
+    metaAdDetails?.campaign_name ||
+    adLookupDetails?.campaign_name ||
+    "",
+
+  lookup_status:
+    (
+      metaAdDetails?.campaign_name ||
+      adLookupDetails?.campaign_name
+    )
+      ? "success"
+      : adLookupDetails?.lookup_status || "campaign_fields_unavailable"
+};
+
+console.log("FINAL CAMPAIGN DETAILS:", campaignDetails);
 
 console.log("META CAMPAIGN LOOKUP DEBUG:", {
   leadgenId,
