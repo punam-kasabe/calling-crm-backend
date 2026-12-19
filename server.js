@@ -350,6 +350,39 @@ attending_remark: {
   type: String,
   default: ""
 },
+
+
+  // =========================================
+  // EXECUTIVE REMARK HISTORY
+  // OLD REMARK FIELD WILL REMAIN UNCHANGED
+  // =========================================
+
+  executive_remark_history: [
+    {
+      executive_name: {
+        type: String,
+        default: ""
+      },
+
+      executive_email: {
+        type: String,
+        lowercase: true,
+        trim: true,
+        default: ""
+      },
+
+      remark: {
+        type: String,
+        default: ""
+      },
+
+      remark_date: {
+        type: Date,
+        default: Date.now
+      }
+    }
+  ],
+
   
   followup_date: {
     type: Date,
@@ -387,6 +420,15 @@ attending_remark: {
   default: ""
 },
 
+// =========================================
+// MULTIPLE EXECUTIVE VISIBILITY
+// SITE VISIT + ATTENDING + CLOSING
+// =========================================
+
+visible_to: {
+  type: [String],
+  default: []
+},
 
 assignedDate: {
   type: Date,
@@ -559,12 +601,80 @@ last_activity_date: {
   timestamps: true
 });
 
-
 leadSchema.index({ assigned_to: 1 });
 leadSchema.index({ assigned_manager: 1 });
 leadSchema.index({ status: 1 });
 leadSchema.index({ next_call_date: 1 });
 leadSchema.index({ createdAt: -1 });
+
+
+/* =========================================
+   LEAD ACTIVITY HISTORY SCHEMA
+========================================= */
+
+const leadActivitySchema = new mongoose.Schema({
+
+  leadId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Lead",
+    required: true,
+    index: true
+  },
+
+  activityType: {
+    type: String,
+    required: true
+  },
+
+  title: {
+    type: String,
+    default: ""
+  },
+
+  description: {
+    type: String,
+    default: ""
+  },
+
+  oldValue: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null
+  },
+
+  newValue: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null
+  },
+
+  remark: {
+    type: String,
+    default: ""
+  },
+
+  performedBy: {
+    type: String,
+    default: ""
+  },
+
+  performedByName: {
+    type: String,
+    default: ""
+  },
+
+  extraData: {
+    type: mongoose.Schema.Types.Mixed,
+    default: {}
+  }
+
+}, {
+  timestamps: true
+});
+
+leadActivitySchema.index({ leadId: 1, createdAt: -1 });
+
+const LeadActivity =
+  mongoose.models.LeadActivity ||
+  mongoose.model("LeadActivity", leadActivitySchema);
 
 /* =========================================
    MY LEADS PERFORMANCE INDEXES
@@ -1210,7 +1320,6 @@ async function autoAssignLead() {
       };
 
     }
-
 
     /* =====================================
        FIND LAST AUTO ASSIGNED LEAD
@@ -4099,6 +4208,37 @@ app.post("/api/create-visit", async (req, res) => {
       ? closing_by
       : closing_by ? [closing_by] : [];
 
+/* =====================================
+   GET ALL SELECTED EXECUTIVE EMAILS
+   SITE VISIT + ATTENDING + CLOSING
+===================================== */
+
+const allSelectedValues = [
+  ...finalSiteVisitBy,
+  ...finalAttendedBy,
+  ...finalClosingBy
+]
+  .map(value => String(value).trim().toLowerCase())
+  .filter(Boolean);
+
+
+
+const selectedUsers = await User.find({
+  email: {
+    $in: allSelectedValues
+  }
+}).select("name email");
+
+const finalVisibleTo = [
+  ...new Set(
+    selectedUsers
+      .map(user => user.email?.toLowerCase().trim())
+      .filter(Boolean)
+  )
+];
+
+console.log("ALL SELECTED EXECUTIVES:", finalVisibleTo);
+
     let finalAssignedTo = assigned_to || "";
 
     let finalManager =
@@ -4229,11 +4369,21 @@ if (existingLead) {
   }
 
   existingLead.status = "Site Visit Done";
+
+  // Add all selected executives without removing old visibility
+  existingLead.visible_to = [
+    ...new Set([
+      ...(existingLead.visible_to || []),
+      ...finalVisibleTo
+    ])
+  ];
+
   existingLead.visit_created = true;
   existingLead.visit_status = visitStatus || "IN_OFFICE";
 
   existingLead.site_visit_by = finalSiteVisitBy;
   existingLead.attended_by = finalAttendedBy;
+  existingLead.closing_by = finalClosingBy;
 
   await existingLead.save();
 
@@ -4242,7 +4392,8 @@ if (existingLead) {
     siteVisitExecutive?.email || "Existing assignment preserved"
   );
 }
-    /* =====================================
+
+/* =====================================
        NEW WALK-IN:
        CREATE ONE RECEPTION LEAD
     ===================================== */
@@ -4287,7 +4438,9 @@ executive_email: siteVisitExecutive?.email || "",
 
         site_visit_by: finalSiteVisitBy,
 
-        closing_by: finalClosingBy
+        closing_by: finalClosingBy,
+
+        visible_to: finalVisibleTo
       });
 
       /* LINK VISIT TO NEW LEAD */
@@ -4297,10 +4450,10 @@ executive_email: siteVisitExecutive?.email || "",
 
       await visit.save();
 
-      console.log(
-        "NEW WALK-IN ASSIGNED TO:",
-        siteVisitExecutive.email
-      );
+    console.log(
+  "NEW WALK-IN ASSIGNED TO:",
+  siteVisitExecutive?.email || "No Site Visit Executive"
+);
     }
 
     /* =====================================
@@ -5566,42 +5719,21 @@ app.post(
 
       const limit = 10;
       const skip = (page - 1) * limit;
-
       let query = {};
-
     
 // =========================================
 // ROLE FILTER
 // =========================================
 
 const userRole = role?.toLowerCase().trim();
-
-// =========================================
-// RECEPTION / EXECUTIVE LEAD VISIBILITY
-// =========================================
-
-// Executive ला त्याच्या assigned_to नुसार
-// Reception-created Lead सुद्धा दिसेल.
-
 if (userRole === "executive") {
-
   query.assigned_to = email
     ?.toLowerCase()
     .trim();
 
 }
-
-// Reception ला Reception-created Leads
-// सुद्धा दिसतील.
-
 else if (userRole === "reception") {
-
-  // Do not hide Reception-created Leads
-
 }
-
-// इतर Roles साठी जुना नियम कायम.
-
 else {
 
   query.created_by = {
@@ -12762,44 +12894,109 @@ if (isPenCampaign) {
 }
  
 
+
 // ==========================================
-// HIRING CAMPAIGN - FIXED ASSIGNMENT
+// HIRING CAMPAIGN
+// ROUND ROBIN - SHRADDHA, HR
 // ==========================================
 
 else if (isHiringCampaign) {
 
-  const shraddha = await User.findOne({
-    email: "shraddha@zaminwale.com"
-  });
+  const executiveEmails = [
+    "shraddha@zaminwale.com",
+    "hiring@zaminwale.com"
+  ];
 
-  if (!shraddha) {
+  const executives = await User.find({
+    email: {
+      $in: executiveEmails
+    }
+  }).select("name userName username email");
+
+  if (executives.length !== executiveEmails.length) {
 
     console.error(
-      "HIRING USER NOT FOUND ❌: shraddha@zaminwale.com"
+      "HIRING ROUND ROBIN: BOTH USERS NOT FOUND ❌",
+      executives.map(user => user.email)
     );
 
     continue;
   }
 
+  // FIXED ORDER:
+  // SHRADDHA → HR
+
+  const orderedExecutives = executiveEmails
+    .map((email) =>
+      executives.find(
+        (user) =>
+          String(user.email || "").toLowerCase().trim() ===
+          email.toLowerCase()
+      )
+    )
+    .filter(Boolean);
+
+  // FIND LAST HIRING ASSIGNED LEAD
+
+  const lastLead = await Lead.findOne({
+
+    source: "Facebook",
+
+    assigned_to_email: {
+      $in: executiveEmails
+    },
+
+    meta_campaign_name: {
+      $regex: "Hiring",
+      $options: "i"
+    }
+
+  }).sort({
+
+    assignedDate: -1,
+    createdAt: -1
+
+  });
+
+  let nextIndex = 0;
+
+  if (lastLead?.assigned_to_email) {
+
+    const lastEmail = String(
+      lastLead.assigned_to_email
+    ).toLowerCase().trim();
+
+    const lastIndex = executiveEmails.findIndex(
+      email =>
+        email.toLowerCase() === lastEmail
+    );
+
+    if (lastIndex !== -1) {
+      nextIndex = (lastIndex + 1) % executiveEmails.length;
+    }
+  }
+
+  const nextExecutive = orderedExecutives[nextIndex];
+
   assignment = {
 
-    assigned_to_email: shraddha.email,
+    assigned_to_email: nextExecutive.email,
 
     assigned_to:
-      shraddha.name ||
-      shraddha.userName ||
-      shraddha.username ||
-      shraddha.email
+      nextExecutive.name ||
+      nextExecutive.userName ||
+      nextExecutive.username ||
+      nextExecutive.email
 
   };
 
-  console.log(
-    "HIRING CAMPAIGN FIXED ASSIGNED ✅:",
-    assignment.assigned_to_email
-  );
+  console.log("==========================================");
+  console.log("HIRING ROUND ROBIN ASSIGNED:", assignment.assigned_to_email);
+  console.log("LAST HIRING EXECUTIVE:", lastLead?.assigned_to_email || "NONE");
+  console.log("NEXT HIRING EXECUTIVE:", assignment.assigned_to_email);
+  console.log("==========================================");
 
 }
-
 
 
 // ==========================================

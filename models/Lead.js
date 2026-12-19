@@ -37,6 +37,30 @@ const leadSchema = new mongoose.Schema({
     index: true // 🔥 executive filtering fast
   },
 
+  // ======================================
+// MULTI USER SITE VISIT VISIBILITY
+// ======================================
+
+visible_to: {
+  type: [String],
+  default: []
+},
+
+site_visit_by: {
+  type: [String],
+  default: []
+},
+
+attended_by: {
+  type: [String],
+  default: []
+},
+
+closing_by: {
+  type: [String],
+  default: []
+},
+
   created_by: {
     type: String,
     lowercase: true,

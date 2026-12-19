@@ -61,6 +61,23 @@ const visitSchema = new mongoose.Schema(
       },
     ],
 
+    // 🔥 SITE VISIT BY (MULTIPLE EXECUTIVES)
+site_visit_by: {
+  type: [String],
+  default: [],
+},
+
+// 🔥 ATTENDING BY (MULTIPLE EXECUTIVES)
+attended_by: {
+  type: [String],
+  default: [],
+},
+
+// 🔥 CLOSING BY (MULTIPLE EXECUTIVES)
+closing_by: {
+  type: [String],
+  default: [],
+},
     // 🔥 REMARK
     remark: {
       type: String,
